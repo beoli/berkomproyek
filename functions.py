@@ -1,4 +1,5 @@
 #import part!!!
+import os
 from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill, Side, Alignment
 from openpyxl.styles import Border as BorderExcel
@@ -6,19 +7,14 @@ import json
 from datetime import date, timedelta
 from openpyxl import Workbook, load_workbook
 
-from reportlab.lib.pagesizes import A4
+from reportlab.lib.pagesizes import A4, landscape
 from reportlab.lib import colors
 from reportlab.lib.styles import ParagraphStyle
-from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle
+from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, HRFlowable, Image
+
 
 def Border():
     print("\n", "=" * 40, "\n")
-
-# Data kelompok disimpan di data/kelompok.json
-# Bentuk 1 kelompok (dict):
-# {"nomor": "13", "nama": "Kelompok 13",
-#  "anggota": [{"nama": "Andi", "nim": "16725001"}, ...]}
-# Isi file = list berisi dict kelompok seperti di atas.
 
 
 def InputKelompokBaru():
@@ -151,13 +147,22 @@ def IsiKontribusiAnggota(kelompok, template):
         print("Anggota: " + anggota["nama"])
         baris = {"Nama": anggota["nama"], "NIM": anggota["nim"]}
 
-        for kolom in template["kolom_diketik"]:
-            baris[kolom] = input(kolom + ": ")
+        kontribusi = input('Kontribusi (ketik "-" jika tidak ada): ').strip()
+        baris["Kontribusi"] = kontribusi
+
+        if kontribusi == "-":
+            # tidak ada kontribusi: semua kolom diisi "-", lanjut ke anggota berikutnya
+            for kolom in template["kolom_diketik"]:
+                baris[kolom] = "-"
+        else:
+            # ada kontribusi: tanya kolom lainnya (Durasi, Status, Catatan)
+            for kolom in template["kolom_diketik"]:
+                if kolom != "Kontribusi":
+                    baris[kolom] = input(kolom + ": ")
 
         baris_data.append(baris)
 
     return baris_data
-
 
 def TampilkanPreview(kelompok, tanggal, template, baris_data):
     print("Kelompok : " + kelompok["nama"])
@@ -208,6 +213,16 @@ def PilihFormatExport():
 #!!! EXECUTION PART !!!
 #!!! EXECUTION PART !!!
 #!!! EXECUTION PART !!!
+
+
+#cari nama file yang belum dipakai, kalau sudah ada tambahkan (2), (3), dst
+def BuatLokasiBaru(nama_dasar, ekstensi):
+    lokasi = "output/" + nama_dasar + ekstensi
+    nomor = 2
+    while os.path.exists(lokasi):
+        lokasi = "output/" + nama_dasar + " (" + str(nomor) + ")" + ekstensi
+        nomor = nomor + 1
+    return lokasi
 
 
 #PROSES MEMBUAT FILE XSLX DENGAN TEMPLATE YG DIPILIH, FILE SUDAH RAPIH DAN ENAK DILIHAT
@@ -293,7 +308,7 @@ def BuatXlsx(kelompok, tanggal, template, baris_data):
                 bawah = tebal
             ws.cell(row=baris_ke, column=kolom_ke).border = BorderExcel(left=kiri, right=kanan, top=atas, bottom=bawah)
 
-    lokasi = "output/logbook_K" + kelompok["nomor"] + "_" + tanggal + ".xlsx"
+    lokasi = BuatLokasiBaru("logbook_K" + kelompok["nomor"] + "_" + tanggal, ".xlsx")
     wb.save(lokasi)
     return lokasi
 
@@ -305,7 +320,7 @@ def JudulKelompok(kelompok):
 
 
 def BuatPdf(kelompok, tanggal, template, baris_data):
-    lokasi = "output/logbook_K" + kelompok["nomor"] + "_" + tanggal + ".pdf"
+    lokasi = BuatLokasiBaru("logbook_K" + kelompok["nomor"] + "_" + tanggal, ".pdf")
     pdf = SimpleDocTemplate(lokasi, pagesize=A4)
 
     gaya_judul = ParagraphStyle("judul", fontName="Times-Bold", fontSize=20, leading=24, alignment=1)
@@ -406,16 +421,257 @@ def TampilkanLogbook(lokasi_file):
             teks = teks + str(isi) + " | "
         print(teks)
 
+def SimpanLogbook(kelompok, tanggal, template, baris_data):
+    logbook_baru = {"nomor": kelompok["nomor"], "tanggal": tanggal,
+                    "template": template["nama"], "baris": baris_data}
+
+    file = open("logbook.json", "r")
+    daftar = json.load(file)
+    file.close()
+
+    daftar.append(logbook_baru)
+
+    file = open("logbook.json", "w")
+    json.dump(daftar, file)
+    file.close()
 
 
+def AmbilLogbookKelompok(kelompok):
+    file = open("logbook.json", "r")
+    semua = json.load(file)
+    file.close()
+
+    milik_kelompok = []
+    for logbook in semua:
+        if logbook["nomor"] == kelompok["nomor"]:
+            milik_kelompok.append(logbook)
+
+    # urutkan dari tanggal paling awal (bubble sort)
+    jumlah = len(milik_kelompok)
+    for i in range(jumlah):
+        for j in range(jumlah - 1 - i):
+            if milik_kelompok[j]["tanggal"] > milik_kelompok[j + 1]["tanggal"]:
+                sementara = milik_kelompok[j]
+                milik_kelompok[j] = milik_kelompok[j + 1]
+                milik_kelompok[j + 1] = sementara
+
+    return milik_kelompok
 
 
+def PilihRentangLogbook(daftar):
+    print("Logbook yang tersedia:")
+    for i in range(len(daftar)):
+        print(str(i + 1) + ". " + daftar[i]["tanggal"] + " (" + daftar[i]["template"] + ")")
+
+    dari = int(input("Pilih dari nomor: "))
+    while dari < 1 or dari > len(daftar):
+        print("Pilihan tidak valid.")
+        dari = int(input("Pilih dari nomor: "))
+
+    sampai = int(input("Sampai nomor: "))
+    while sampai < dari or sampai > len(daftar):
+        print("Pilihan tidak valid.")
+        sampai = int(input("Sampai nomor: "))
+
+    terpilih = []
+    for i in range(dari - 1, sampai):
+        terpilih.append(daftar[i])
+
+    return terpilih
 
 
+def InputInfoMatkul():
+    info = {}
+    info["matkul"] = input("Nama mata kuliah: ")
+    info["kode_matkul"] = input("Kode mata kuliah: ")
+    info["kode_kelas"] = input("Kode kelas: ")
+    info["dosen"] = input("Nama dosen: ")
+    info["tugas"] = input("Nama tugas: ")
+    return info
 
 
+def BuatRekapPdf(kelompok, logbook_terpilih, info):
+    tanggal_awal = logbook_terpilih[0]["tanggal"]
+    tanggal_akhir = logbook_terpilih[len(logbook_terpilih) - 1]["tanggal"]
+    lokasi = BuatLokasiBaru("rekap_K" + kelompok["nomor"] + "_" + tanggal_awal + "_sd_" + tanggal_akhir, ".pdf")
+    pdf = SimpleDocTemplate(lokasi, pagesize=landscape(A4), leftMargin=40, rightMargin=40)
+
+    gaya_instansi = ParagraphStyle("instansi", fontName="Times-Bold", fontSize=20, leading=24, alignment=1)
+    gaya_matkul = ParagraphStyle("matkul", fontName="Times-Roman", fontSize=14, leading=18, alignment=1)
+    gaya_kiri = ParagraphStyle("kiri", fontName="Times-Roman", fontSize=12, leading=16)
+    gaya_isi = ParagraphStyle("isi", fontName="Times-Roman", fontSize=11, leading=14)
+
+    awal = date.fromisoformat(tanggal_awal)
+
+    # teks terpanjang untuk lebar kolom Nama dan NIM (dari semua anggota)
+    terpanjang_nama = len("Nama")
+    terpanjang_nim = len("NIM")
+    for anggota in kelompok["anggota"]:
+        if len(anggota["nama"]) > terpanjang_nama:
+            terpanjang_nama = len(anggota["nama"])
+        if len(anggota["nim"]) > terpanjang_nim:
+            terpanjang_nim = len(anggota["nim"])
+
+    #TABEL 1: rekap kontribusi per minggu
+    data = [["Minggu", "Tanggal", "Nama", "NIM", "Kontribusi", "Durasi (jam)", "Status", "Catatan"]]
+
+    for logbook in logbook_terpilih:
+        selisih_hari = (date.fromisoformat(logbook["tanggal"]) - awal).days
+        minggu = selisih_hari // 7 + 1
+
+        urutan = 0
+        for baris in logbook["baris"]:
+            # ambil data, kalau tidak ada atau kosong diganti "-"
+            kontribusi = baris["Kontribusi"]
+            if kontribusi == "":
+                kontribusi = "-"
+
+            durasi = "-"
+            if "Durasi (jam)" in baris:
+                durasi = baris["Durasi (jam)"]
+            if durasi == "":
+                durasi = "-"
+
+            status = "-"
+            if "Status" in baris:
+                status = baris["Status"]
+            if status == "":
+                status = "-"
+
+            catatan = "-"
+            if "Catatan" in baris:
+                catatan = baris["Catatan"]
+            if catatan == "":
+                catatan = "-"
+
+            satu_baris = []
+
+            # minggu dan tanggal hanya ditulis di baris anggota pertama tiap logbook
+            if urutan == 0:
+                satu_baris.append(str(minggu))
+                satu_baris.append(logbook["tanggal"])
+            else:
+                satu_baris.append("")
+                satu_baris.append("")
+
+            satu_baris.append(baris["Nama"])
+            satu_baris.append(baris["NIM"])
+            satu_baris.append(Paragraph(kontribusi, gaya_isi))
+            satu_baris.append(durasi)
+            satu_baris.append(Paragraph(status, gaya_isi))
+            satu_baris.append(Paragraph(catatan, gaya_isi))
+
+            if len(baris["Nama"]) > terpanjang_nama:
+                terpanjang_nama = len(baris["Nama"])
+            if len(baris["NIM"]) > terpanjang_nim:
+                terpanjang_nim = len(baris["NIM"])
+
+            data.append(satu_baris)
+            urutan = urutan + 1
+
+    # lebar kolom tabel 1 (total 760 poin untuk A4 horizontal)
+    lebar_nama = terpanjang_nama * 6 + 20
+    lebar_nim = terpanjang_nim * 6 + 20
+    lebar_kontribusi = 760 - 50 - 75 - lebar_nama - lebar_nim - 70 - 80 - 120
+    lebar = [50, 75, lebar_nama, lebar_nim, lebar_kontribusi, 70, 80, 120]
+
+    tabel = Table(data, colWidths=lebar, repeatRows=1)
+    tabel.setStyle(TableStyle([
+        ("FONTNAME", (0, 0), (-1, -1), "Times-Roman"),
+        ("FONTNAME", (0, 0), (-1, 0), "Times-Bold"),
+        ("FONTSIZE", (0, 0), (-1, -1), 11),
+        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#4472C4")),
+        ("ALIGN", (0, 0), (-1, 0), "CENTER"),
+        ("ALIGN", (0, 0), (1, -1), "CENTER"),
+        ("ALIGN", (3, 0), (3, -1), "CENTER"),
+        ("ALIGN", (5, 0), (5, -1), "CENTER"),
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("GRID", (0, 0), (-1, -1), 0.5, colors.black),
+        ("BOX", (0, 0), (-1, -1), 1.5, colors.black),
+    ]))
+
+    #TABEL 2: ringkasan kontribusi anggota
+    data2 = [["No", "Nama", "NIM", "Minggu aktif", "Total durasi (jam)"]]
+
+    nomor = 1
+    for anggota in kelompok["anggota"]:
+        daftar_minggu = []
+        total_durasi = 0
+
+        for logbook in logbook_terpilih:
+            selisih_hari = (date.fromisoformat(logbook["tanggal"]) - awal).days
+            minggu = selisih_hari // 7 + 1
+
+            for baris in logbook["baris"]:
+                if baris["NIM"] == anggota["nim"]:
+                    # minggu aktif: kontribusi bukan "-", tiap minggu dicatat sekali saja
+                    if baris["Kontribusi"] != "-" and baris["Kontribusi"] != "":
+                        if minggu not in daftar_minggu:
+                            daftar_minggu.append(minggu)
+
+                    # jumlahkan durasi kalau ada angkanya
+                    if "Durasi (jam)" in baris:
+                        durasi = baris["Durasi (jam)"]
+                        if durasi != "-" and durasi != "":
+                            total_durasi = total_durasi + float(durasi.replace(",", "."))
+
+        total_durasi = round(total_durasi, 2)
+        if total_durasi == 0:
+            teks_durasi = "-"
+        else:
+            if total_durasi == int(total_durasi):
+                total_durasi = int(total_durasi)
+            teks_durasi = str(total_durasi)
+
+        data2.append([str(nomor), anggota["nama"], anggota["nim"], str(len(daftar_minggu)), teks_durasi])
+        nomor = nomor + 1
+
+    tabel2 = Table(data2, colWidths=[40, lebar_nama, lebar_nim, 90, 130])
+    tabel2.setStyle(TableStyle([
+        ("FONTNAME", (0, 0), (-1, -1), "Times-Roman"),
+        ("FONTNAME", (0, 0), (-1, 0), "Times-Bold"),
+        ("FONTSIZE", (0, 0), (-1, -1), 11),
+        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#4472C4")),
+        ("ALIGN", (0, 0), (-1, 0), "CENTER"),
+        ("ALIGN", (0, 0), (0, -1), "CENTER"),
+        ("ALIGN", (2, 0), (4, -1), "CENTER"),
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("GRID", (0, 0), (-1, -1), 0.5, colors.black),
+        ("BOX", (0, 0), (-1, -1), 1.5, colors.black),
+    ]))
 
 
+    isi_halaman = []
+    logo = Image("logo_itb.png", width=70, height=70)
 
+    teks_kop = [
+        Paragraph("INSTITUT TEKNOLOGI BANDUNG", gaya_instansi),
+        Spacer(1, 4),
+        Paragraph(info["matkul"] + " (" + info["kode_matkul"] + ") - Kelas " + info["kode_kelas"], gaya_matkul),
+        Spacer(1, 4),
+        Paragraph("Dosen pengampu : " + info["dosen"], gaya_matkul),
+    ]
 
+    kop = Table([["", teks_kop, logo]], colWidths=[80, 600, 80])
+    kop.setStyle(TableStyle([
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("ALIGN", (2, 0), (2, 0), "RIGHT"),
+    ]))
+    isi_halaman.append(kop)
+    isi_halaman.append(Spacer(1, 8))
+    isi_halaman.append(HRFlowable(width="100%", thickness=2, color=colors.black))
+    isi_halaman.append(Spacer(1, 10))
+    isi_halaman.append(Paragraph("Tugas : " + info["tugas"], gaya_kiri))
+    isi_halaman.append(Paragraph("Kelompok : " + kelompok["nama"], gaya_kiri))
+    isi_halaman.append(Paragraph("Periode : " + tanggal_awal + " - " + tanggal_akhir, gaya_kiri))
+    isi_halaman.append(Spacer(1, 12))
+    isi_halaman.append(Paragraph("Tabel 1. Rekap kontribusi per minggu", gaya_kiri))
+    isi_halaman.append(Spacer(1, 6))
+    isi_halaman.append(tabel)
+    isi_halaman.append(Spacer(1, 20))
+    isi_halaman.append(Paragraph("Tabel 2. Ringkasan kontribusi anggota", gaya_kiri))
+    isi_halaman.append(Spacer(1, 6))
+    isi_halaman.append(tabel2)
 
+    pdf.build(isi_halaman)
+    return lokasi

@@ -1,1 +1,1 @@
-[]
+[{"nomor": "13", "nama": "Kelompok Test", "anggota": [{"nama": "Nama1", "nim": "100"}, {"nama": "Nama2", "nim": "101"}, {"nama": "Nama3", "nim": "102"}]}, {"nomor": "2", "nama": "Kelompok test 2", "anggota": [{"nama": "tes1", "nim": "1"}, {"nama": "tes2", "nim": "2"}, {"nama": "tes3", "nim": "3"}, {"nama": "tes4", "nim": "4"}]}, {"nomor": "1", "nama": "Berkom", "anggota": [{"nama": "Revan", "nim": "19626081"}, {"nama": "Rafael", "nim": "19626117"}, {"nama": "Zen", "nim": "19626000"}, {"nama": "Fachri", "nim": "19626999"}, {"nama": "Hanif", "nim": "19626123"}]}]

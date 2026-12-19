@@ -1,4 +1,4 @@
-from functions import (Border, InputKelompokBaru, PilihKelompok, PilihTemplate,PilihTanggal, IsiKontribusiAnggota, TampilkanPreview, PilihFormatExport,BuatXlsx, BuatPdf, PilihFileLogbook, TampilkanLogbook)
+from functions import (Border, InputKelompokBaru, PilihKelompok, PilihTemplate,PilihTanggal, IsiKontribusiAnggota, TampilkanPreview, PilihFormatExport,BuatXlsx, BuatPdf, PilihFileLogbook, TampilkanLogbook,SimpanLogbook, AmbilLogbookKelompok, PilihRentangLogbook,InputInfoMatkul, BuatRekapPdf)
 
 #Display menu utama
 def TampilkanMenuUtama():
@@ -7,6 +7,7 @@ def TampilkanMenuUtama():
     print("1. Input Kelompok Baru")
     print("2. Buat Logbook")
     print("3. Lihat Logbook")
+    print("4. Rekap Logbook")
     print("0. Keluar")
 
 
@@ -29,6 +30,9 @@ def MenuBuatLogbook():
 
     format_export = PilihFormatExport()
 
+    # data disimpan untuk keperluan rekap (menu 4)
+    SimpanLogbook(kelompok, tanggal, template, baris_data)
+
     if format_export == "xlsx" or format_export == "both":
         lokasi_xlsx = BuatXlsx(kelompok, tanggal, template, baris_data)
         print("File xlsx tersimpan di: " + lokasi_xlsx)
@@ -37,13 +41,30 @@ def MenuBuatLogbook():
         lokasi_pdf = BuatPdf(kelompok, tanggal, template, baris_data)
         print("File pdf tersimpan di: " + lokasi_pdf)
 
-# Menu 3: Lihat Logbook (fitur terakhir)
+# Menu 3: Lihat Logbook
 def MenuLihatLogbook():
     lokasi_file = PilihFileLogbook()
     if lokasi_file == "":
         print("Belum ada logbook di folder output.")
         return
     TampilkanLogbook(lokasi_file)
+
+# Menu 4: Rekap Logbook
+def MenuRekap():
+    kelompok = PilihKelompok()
+    if kelompok == None:
+        print("Belum ada kelompok tersimpan. Input kelompok baru dulu (menu 1).")
+        return
+
+    daftar_logbook = AmbilLogbookKelompok(kelompok)
+    if len(daftar_logbook) == 0:
+        print("Belum ada logbook untuk kelompok ini. Buat logbook dulu (menu 2).")
+        return
+
+    logbook_terpilih = PilihRentangLogbook(daftar_logbook)
+    info = InputInfoMatkul()
+    lokasi_pdf = BuatRekapPdf(kelompok, logbook_terpilih, info)
+    print("File rekap tersimpan di: " + lokasi_pdf)
 
 print("Selamat datang di sistem logbook kerja kelompok")
 
@@ -53,13 +74,15 @@ while True:
     TampilkanMenuUtama()
 
     #Mengecek pilihan yang dipilih user dari menu utama
-    pilihan = input("Pilih (0-3): ").strip()
+    pilihan = input("Pilih (0-4): ").strip()
     if pilihan == "1":
         MenuInputKelompok()
     elif pilihan == "2":
         MenuBuatLogbook()
     elif pilihan == "3":
         MenuLihatLogbook()
+    elif pilihan == "4":
+        MenuRekap()
     elif pilihan == "0":
         print("Terima kasih karena telah menggunakan sistem ini")
         break
