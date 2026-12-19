@@ -1,0 +1,6 @@
+@"
+__pycache__/
+output/
+*.json
+run.bat
+"@ | Out-File -Encoding ascii .gitignore

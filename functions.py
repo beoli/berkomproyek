@@ -1,11 +1,9 @@
 #import part!!!
-import os
+from io import BytesIO
+from datetime import date
 from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill, Side, Alignment
 from openpyxl.styles import Border as BorderExcel
-import json
-from datetime import date, timedelta
-from openpyxl import Workbook, load_workbook
 
 from reportlab.lib.pagesizes import A4, landscape
 from reportlab.lib import colors
@@ -13,55 +11,37 @@ from reportlab.lib.styles import ParagraphStyle
 from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, HRFlowable, Image
 
 
-def Border():
-    print("\n", "=" * 40, "\n")
+#cari posisi sebuah isi di dalam list, kalau tidak ketemu hasilnya 0
+def CariUrutan(daftar, isi):
+    for i in range(len(daftar)):
+        if daftar[i] == isi:
+            return i
+    return 0
 
 
-def InputKelompokBaru():
-    
-    #input nomor kelompok
-    nomor = input("Nomor kelompok: ")
-    
-    #input nama kelompok (opsional)
-    nama = input("Nama kelompok (opsional): ")
-    
-    #check if nama kelompok tidak ada
-    if nama == "": 
-        nama = "Kelompok " + nomor #nama kelompok default adalah Kelompok [Nomor], contoh : Kelompok 13
+# Bentuk 1 kelompok (dict):
+# {"nomor": "13", "nama": "Kelompok 13",
+#  "anggota": [{"nama": "Andi", "nim": "16725001"}, ...]}
+def BuatKelompok(nomor, nama, anggota):
+    #nama kelompok default adalah Kelompok [Nomor], contoh : Kelompok 13
+    if nama == "":
+        nama = "Kelompok " + nomor
+    return {"nomor": nomor, "nama": nama, "anggota": anggota}
 
-    #input jumlah anggota
-    jumlah = int(input("Jumlah anggota: "))
 
-    anggota = [] #anggota awalnya kosong, lalu di looping sebanyak jumlah anggota yang di input
-    for i in range(jumlah):
-        #Input identitas anggota
-        print("Anggota ke-" + str(i + 1))
-        nama_anggota = input("Nama: ")
-        nim = input("NIM: ")
-        identitas_anggota = {"nama": nama_anggota, "nim": nim}
-        anggota.append(identitas_anggota)
+def NomorSudahAda(daftar_kelompok, nomor):
+    for kelompok in daftar_kelompok:
+        if kelompok["nomor"] == nomor:
+            return True
+    return False
 
-    #Identitas Anggota yang akan dimasukkan ke file json yg berisi list anggota
-    kelompok_baru = {"nomor": nomor, "nama": nama, "anggota": anggota}
 
-    #ambil data lama dari file json berisi list anggota kelompok, lalu setelah itu diload ke dalam program python
-    file = open("kelompok.json", "r")
-    daftar = json.load(file) #data lama diubah jadi variabel daftar
-    file.close()
-
-    #update data lama yg sudah di load
-    daftar.append(kelompok_baru)
-
-    #overwrite file json lama pakai variabel daftar
-    file = open("kelompok.json", "w")
-    json.dump(daftar, file)
-    file.close()
-
-def PilihKelompok():
-    # TODO: baca data/kelompok.json, tampilkan daftar kelompok bernomor,
-    #       minta user memilih satu
-    # Keluar: dict kelompok yang dipilih, atau None kalau belum ada kelompok
+def CariKelompok(daftar_kelompok, nomor):
+    for kelompok in daftar_kelompok:
+        if kelompok["nomor"] == nomor:
+            return kelompok
     return None
+
 
 # Bentuk 1 template (dict):
 # {"nama": "Kontribusi Anggota",
@@ -69,160 +49,80 @@ def PilihKelompok():
 #  "kolom_diketik": ["Kontribusi"]}
 # Kolom Nama dan NIM diisi otomatis dari data kelompok,
 # kolom_diketik = kolom yang diketik user untuk tiap anggota.
-#
-# Template 1: Kontribusi Anggota      -> Kontribusi
-# Template 2: Kontribusi dan Durasi   -> Kontribusi, Durasi (jam)
-# Template 3: Kontribusi dan Status   -> Kontribusi, Status, Catatan
-
-
-def PilihKelompok():
-    file = open("kelompok.json", "r")
-    daftar = json.load(file)
-    file.close()
-
-    if len(daftar) == 0:
-        return None
-
-    print("Daftar kelompok:")
-    for i in range(len(daftar)):
-        print(str(i + 1) + ". " + daftar[i]["nama"])
-
-    pilihan = int(input("Pilih kelompok: "))
-    while pilihan < 1 or pilihan > len(daftar):
-        print("Pilihan tidak valid.")
-        pilihan = int(input("Pilih kelompok: "))
-
-    return daftar[pilihan - 1]
-
-
-def PilihTemplate():
-    
-    #template bawaan dari program
+def AmbilDaftarTemplate():
     template1 = {"nama": "Kontribusi Anggota", "kolom": ["No", "Nama", "NIM", "Kontribusi"], "kolom_diketik": ["Kontribusi"]}
     template2 = {"nama": "Kontribusi dan Durasi", "kolom": ["No", "Nama", "NIM", "Kontribusi", "Durasi (jam)"], "kolom_diketik": ["Kontribusi", "Durasi (jam)"]}
     template3 = {"nama": "Kontribusi dan Status", "kolom": ["No", "Nama", "NIM", "Kontribusi", "Status", "Catatan"], "kolom_diketik": ["Kontribusi", "Status", "Catatan"]}
+    return [template1, template2, template3]
 
-    print("Pilih template:")
-    print("1. " + template1["nama"])
-    print("2. " + template2["nama"])
-    print("3. " + template3["nama"])
 
-    #cek validity pilihan
-    pilihan = input("Pilih (1-3): ")
-    while pilihan != "1" and pilihan != "2" and pilihan != "3":
-        print("Pilihan tidak valid. Input pilihan dengan benar!")
-        pilihan = input("Pilih (1-3): ")
+def AmbilTemplate(nama):
+    for template in AmbilDaftarTemplate():
+        if template["nama"] == nama:
+            return template
+    return None
 
-    if pilihan == "1":
-        return template1
-    elif pilihan == "2":
-        return template2
+
+#durasi 2.0 ditulis "2", durasi 1.5 ditulis "1.5"
+def DurasiKeTeks(jam):
+    if jam == int(jam):
+        return str(int(jam))
+    return str(jam)
+
+
+#isian = isi kolom yang diketik user untuk 1 anggota
+def BuatBarisAnggota(anggota, template, isian):
+    baris = {"Nama": anggota["nama"], "NIM": anggota["nim"]}
+
+    if isian["Kontribusi"] == "-":
+        # tidak ada kontribusi: semua kolom diisi "-"
+        for kolom in template["kolom_diketik"]:
+            baris[kolom] = "-"
     else:
-        return template3
+        for kolom in template["kolom_diketik"]:
+            baris[kolom] = isian[kolom]
+
+    return baris
 
 
-def PilihTanggal():
-    #tanggal default hari ini, atau bisa input tanggal sendiri
-    hari_ini = date.today()
-    
-    print("Pilih tanggal:")
-    print("1. Hari ini")
-    print("2. Tanggal lain")
-
-    pilihan = input("Pilih (1-2): ")
-    while pilihan not in ["1","2"]:
-        print("Pilihan tidak valid.")
-        pilihan = input("Pilih (1-2): ")
-
-    if pilihan == "2":
-        return input("Masukkan tanggal (YYYY-MM-DD): ")
-    else:
-        return str(hari_ini) 
-
-
-def IsiKontribusiAnggota(kelompok, template):
-    baris_data = []
-
-    for anggota in kelompok["anggota"]:
-        print("Anggota: " + anggota["nama"])
-        baris = {"Nama": anggota["nama"], "NIM": anggota["nim"]}
-
-        kontribusi = input('Kontribusi (ketik "-" jika tidak ada): ').strip()
-        baris["Kontribusi"] = kontribusi
-
-        if kontribusi == "-":
-            # tidak ada kontribusi: semua kolom diisi "-", lanjut ke anggota berikutnya
-            for kolom in template["kolom_diketik"]:
-                baris[kolom] = "-"
-        else:
-            # ada kontribusi: tanya kolom lainnya (Durasi, Status, Catatan)
-            for kolom in template["kolom_diketik"]:
-                if kolom != "Kontribusi":
-                    baris[kolom] = input(kolom + ": ")
-
-        baris_data.append(baris)
-
-    return baris_data
-
-def TampilkanPreview(kelompok, tanggal, template, baris_data):
-    print("Kelompok : " + kelompok["nama"])
-    print("Tanggal  : " + tanggal)
-    print("Template : " + template["nama"])
-    print()
-
-    # header
-    for kolom in template["kolom"]:
-        print(kolom.ljust(20), end="")
-    print()
-    print("-" * 20 * len(template["kolom"]))
-
-    # isi tabel
+#tabel untuk preview di halaman web
+def BuatTabelPreview(template, baris_data):
+    tabel = []
     nomor = 1
     for baris in baris_data:
+        satu_baris = {}
         for kolom in template["kolom"]:
             if kolom == "No":
-                print(str(nomor).ljust(20), end="")
+                satu_baris[kolom] = str(nomor)
             else:
-                print(baris[kolom].ljust(20), end="")
-        print()
+                satu_baris[kolom] = baris[kolom]
+        tabel.append(satu_baris)
         nomor = nomor + 1
+    return tabel
 
 
-#memilih format export logbook, apakah ke excel, pdf, atau keduanya (langsung tersimpan ke Documents di komputer)
-def PilihFormatExport():
-    print("Pilih format export:")
-    print("1. xlsx")
-    print("2. pdf")
-    print("3. both")
+#nama file logbook, kalau kelompok dan tanggalnya sudah pernah dipakai ditambah (2), (3), dst
+def BuatNamaLogbook(semua_logbook, kelompok, tanggal):
+    nama_dasar = "logbook_K" + kelompok["nomor"] + "_" + tanggal
 
-    pilihan = input("Pilih (1-3): ")
-    while pilihan != "1" and pilihan != "2" and pilihan != "3":
-        print("Pilihan tidak valid.")
-        pilihan = input("Pilih (1-3): ")
+    jumlah = 0
+    for logbook in semua_logbook:
+        if logbook["nomor"] == kelompok["nomor"] and logbook["tanggal"] == tanggal:
+            jumlah = jumlah + 1
 
-    if pilihan == "1":
-        return "xlsx"
-    elif pilihan == "2":
-        return "pdf"
-    else:
-        return "both"
-    
-    
-    
-    
+    if jumlah == 0:
+        return nama_dasar
+    return nama_dasar + " (" + str(jumlah + 1) + ")"
+
+
+def NamaFileRekap(kelompok, logbook_terpilih):
+    tanggal_awal = logbook_terpilih[0]["tanggal"]
+    tanggal_akhir = logbook_terpilih[len(logbook_terpilih) - 1]["tanggal"]
+    return "rekap_K" + kelompok["nomor"] + "_" + tanggal_awal + "_sd_" + tanggal_akhir
+
+
 #!!! EXECUTION PART !!!
-#!!! EXECUTION PART !!!
-#!!! EXECUTION PART !!!
-
-
-#cari nama file yang belum dipakai, kalau sudah ada tambahkan (2), (3), dst
-def BuatLokasiBaru(nama_dasar, ekstensi):
-    lokasi = "output/" + nama_dasar + ekstensi
-    nomor = 2
-    while os.path.exists(lokasi):
-        lokasi = "output/" + nama_dasar + " (" + str(nomor) + ")" + ekstensi
-        nomor = nomor + 1
-    return lokasi
+#hasil BuatXlsx, BuatPdf, dan BuatRekapPdf adalah isi file (bytes), bukan lokasi file
 
 
 #PROSES MEMBUAT FILE XSLX DENGAN TEMPLATE YG DIPILIH, FILE SUDAH RAPIH DAN ENAK DILIHAT
@@ -308,9 +208,9 @@ def BuatXlsx(kelompok, tanggal, template, baris_data):
                 bawah = tebal
             ws.cell(row=baris_ke, column=kolom_ke).border = BorderExcel(left=kiri, right=kanan, top=atas, bottom=bawah)
 
-    lokasi = BuatLokasiBaru("logbook_K" + kelompok["nomor"] + "_" + tanggal, ".xlsx")
-    wb.save(lokasi)
-    return lokasi
+    hasil = BytesIO()
+    wb.save(hasil)
+    return hasil.getvalue()
 
 def JudulKelompok(kelompok):
     judul = "Kelompok " + kelompok["nomor"]
@@ -320,8 +220,8 @@ def JudulKelompok(kelompok):
 
 
 def BuatPdf(kelompok, tanggal, template, baris_data):
-    lokasi = BuatLokasiBaru("logbook_K" + kelompok["nomor"] + "_" + tanggal, ".pdf")
-    pdf = SimpleDocTemplate(lokasi, pagesize=A4)
+    hasil = BytesIO()
+    pdf = SimpleDocTemplate(hasil, pagesize=A4)
 
     gaya_judul = ParagraphStyle("judul", fontName="Times-Bold", fontSize=20, leading=24, alignment=1)
     gaya_tanggal = ParagraphStyle("tanggal", fontName="Times-Roman", fontSize=13, leading=16, alignment=1)
@@ -381,72 +281,15 @@ def BuatPdf(kelompok, tanggal, template, baris_data):
     isi_halaman.append(tabel)
 
     pdf.build(isi_halaman)
-    return lokasi
+    return hasil.getvalue()
 
-def PilihFileLogbook():
-    semua_file = os.listdir("output")
-
-    daftar = []
-    for nama_file in semua_file:
-        if nama_file.endswith(".xlsx"):
-            daftar.append(nama_file)
-
-    if len(daftar) == 0:
-        return ""
-
-    print("Daftar logbook:")
-    nomor = 1
-    for nama_file in daftar:
-        print(str(nomor) + ". " + nama_file)
-        nomor = nomor + 1
-
-    pilihan = int(input("Pilih logbook: "))
-    return "output/" + daftar[pilihan - 1]
-
-
-def TampilkanLogbook(lokasi_file):
-    wb = load_workbook(lokasi_file)
-    ws = wb.active
-
-    print(ws["A1"].value)
-    print(ws["A2"].value)
-    print()
-
-    for baris in range(4, ws.max_row + 1):
-        teks = ""
-        for kolom in range(2, ws.max_column + 1):
-            isi = ws.cell(row=baris, column=kolom).value
-            if isi == None:
-                isi = ""
-            teks = teks + str(isi) + " | "
-        print(teks)
-
-def SimpanLogbook(kelompok, tanggal, template, baris_data):
-    logbook_baru = {"nomor": kelompok["nomor"], "tanggal": tanggal,
-                    "template": template["nama"], "baris": baris_data}
-
-    file = open("logbook.json", "r")
-    daftar = json.load(file)
-    file.close()
-
-    daftar.append(logbook_baru)
-
-    file = open("logbook.json", "w")
-    json.dump(daftar, file)
-    file.close()
-
-
-def AmbilLogbookKelompok(kelompok):
-    file = open("logbook.json", "r")
-    semua = json.load(file)
-    file.close()
-
+#ambil logbook milik 1 kelompok, diurutkan dari tanggal paling awal (bubble sort)
+def AmbilLogbookKelompok(semua_logbook, kelompok):
     milik_kelompok = []
-    for logbook in semua:
+    for logbook in semua_logbook:
         if logbook["nomor"] == kelompok["nomor"]:
             milik_kelompok.append(logbook)
 
-    # urutkan dari tanggal paling awal (bubble sort)
     jumlah = len(milik_kelompok)
     for i in range(jumlah):
         for j in range(jumlah - 1 - i):
@@ -458,43 +301,11 @@ def AmbilLogbookKelompok(kelompok):
     return milik_kelompok
 
 
-def PilihRentangLogbook(daftar):
-    print("Logbook yang tersedia:")
-    for i in range(len(daftar)):
-        print(str(i + 1) + ". " + daftar[i]["tanggal"] + " (" + daftar[i]["template"] + ")")
-
-    dari = int(input("Pilih dari nomor: "))
-    while dari < 1 or dari > len(daftar):
-        print("Pilihan tidak valid.")
-        dari = int(input("Pilih dari nomor: "))
-
-    sampai = int(input("Sampai nomor: "))
-    while sampai < dari or sampai > len(daftar):
-        print("Pilihan tidak valid.")
-        sampai = int(input("Sampai nomor: "))
-
-    terpilih = []
-    for i in range(dari - 1, sampai):
-        terpilih.append(daftar[i])
-
-    return terpilih
-
-
-def InputInfoMatkul():
-    info = {}
-    info["matkul"] = input("Nama mata kuliah: ")
-    info["kode_matkul"] = input("Kode mata kuliah: ")
-    info["kode_kelas"] = input("Kode kelas: ")
-    info["dosen"] = input("Nama dosen: ")
-    info["tugas"] = input("Nama tugas: ")
-    return info
-
-
 def BuatRekapPdf(kelompok, logbook_terpilih, info):
     tanggal_awal = logbook_terpilih[0]["tanggal"]
     tanggal_akhir = logbook_terpilih[len(logbook_terpilih) - 1]["tanggal"]
-    lokasi = BuatLokasiBaru("rekap_K" + kelompok["nomor"] + "_" + tanggal_awal + "_sd_" + tanggal_akhir, ".pdf")
-    pdf = SimpleDocTemplate(lokasi, pagesize=landscape(A4), leftMargin=40, rightMargin=40)
+    hasil = BytesIO()
+    pdf = SimpleDocTemplate(hasil, pagesize=landscape(A4), leftMargin=40, rightMargin=40)
 
     gaya_instansi = ParagraphStyle("instansi", fontName="Times-Bold", fontSize=20, leading=24, alignment=1)
     gaya_matkul = ParagraphStyle("matkul", fontName="Times-Roman", fontSize=14, leading=18, alignment=1)
@@ -665,13 +476,13 @@ def BuatRekapPdf(kelompok, logbook_terpilih, info):
     isi_halaman.append(Paragraph("Kelompok : " + kelompok["nama"], gaya_kiri))
     isi_halaman.append(Paragraph("Periode : " + tanggal_awal + " - " + tanggal_akhir, gaya_kiri))
     isi_halaman.append(Spacer(1, 12))
-    isi_halaman.append(Paragraph("Tabel 1. Rekap kontribusi per minggu", gaya_kiri))
+    isi_halaman.append(Paragraph("Rekap kontribusi per minggu", gaya_kiri))
     isi_halaman.append(Spacer(1, 6))
     isi_halaman.append(tabel)
     isi_halaman.append(Spacer(1, 20))
-    isi_halaman.append(Paragraph("Tabel 2. Ringkasan kontribusi anggota", gaya_kiri))
+    isi_halaman.append(Paragraph("Ringkasan kontribusi anggota", gaya_kiri))
     isi_halaman.append(Spacer(1, 6))
     isi_halaman.append(tabel2)
 
     pdf.build(isi_halaman)
-    return lokasi
+    return hasil.getvalue()
