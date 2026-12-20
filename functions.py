@@ -35,7 +35,7 @@ def NomorSudahAda(daftar_kelompok, nomor):
             return True
     return False
 
-#NIM valid = tepat 8 karakter dan semuanya angka
+#validasi NIM
 def NimValid(nim):
     if len(nim) != 8:
         return False
@@ -85,16 +85,7 @@ def AmbilDaftarMatkul():
         ["WI1103", "Pengantar Prinsip Keberlanjutan"],
         ["WI1111", "Laboratorium Fisika Dasar"],
         ["WI1112", "Laboratorium Kimia Dasar"],
-        ["MA1201", "Matematika IIA (Sains dan Rekayasa)"],
-        ["FI1201", "Fisika Dasar IIA"],
-        ["KI1201", "Kimia Dasar IIA"],
-        ["WI2001", "Pengenalan Rekayasa dan Desain"],
-        ["WI2002", "Literasi Data dan Inteligensi Artifisial"],
-        ["WI2003", "Olah Raga"],
-        ["WI2004", "Bahasa Inggris"],
         ["WI2005", "Bahasa Indonesia"],
-        ["WI2006", "Kewarganegaraan"],
-        ["BI1202", "Konsep Biologi B"],
     ]
 
 
