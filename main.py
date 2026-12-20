@@ -6,7 +6,7 @@ from streamlit_js_eval import streamlit_js_eval
 from functions import (CariUrutan, BuatKelompok, NomorSudahAda, CariKelompok, AmbilDaftarTemplate,
                        AmbilTemplate, DurasiKeTeks, BuatBarisAnggota, BuatTabelPreview,
                        BuatNamaLogbook, NamaFileRekap, BuatXlsx, BuatPdf, JudulKelompok,
-                       AmbilLogbookKelompok, BuatRekapPdf, AmbilDaftarMatkul)
+                       AmbilLogbookKelompok, BuatRekapPdf, AmbilDaftarMatkul, NimValid)
 
 st.set_page_config(page_title="Sistem Logbook Kerja Kelompok", layout="wide")
 
@@ -106,10 +106,21 @@ def ProsesSimpanKelompok(nomor, nama, anggota):
         st.error("Nomor kelompok " + nomor + " sudah dipakai.")
         return
 
+    daftar_nim = []
     for orang in anggota:
         if orang["nama"] == "" or orang["nim"] == "":
             st.error("Nama dan NIM semua anggota harus diisi.")
             return
+
+        if not NimValid(orang["nim"]):
+            st.error("NIM " + orang["nim"] + " tidak valid, NIM harus 8 angka.")
+            return
+
+        if orang["nim"] in daftar_nim:
+            st.error("NIM " + orang["nim"] + " dobel, tiap anggota harus punya NIM berbeda.")
+            return
+
+        daftar_nim.append(orang["nim"])
 
     st.session_state["kelompok"].append(BuatKelompok(nomor, nama, anggota))
     st.success("Data kelompok tersimpan.")
@@ -130,7 +141,7 @@ def MenuInputKelompok():
             st.write("Anggota ke-" + str(i + 1))
             kotak_nama, kotak_nim = st.columns(2)
             nama_anggota = kotak_nama.text_input("Nama", key="nama_anggota_" + str(i))
-            nim = kotak_nim.text_input("NIM", key="nim_anggota_" + str(i))
+            nim = kotak_nim.text_input("NIM", key="nim_anggota_" + str(i), max_chars=8)
             anggota.append({"nama": nama_anggota.strip(), "nim": nim.strip()})
 
         simpan = st.form_submit_button("Simpan Kelompok")

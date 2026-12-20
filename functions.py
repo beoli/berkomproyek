@@ -35,6 +35,16 @@ def NomorSudahAda(daftar_kelompok, nomor):
             return True
     return False
 
+#NIM valid = tepat 8 karakter dan semuanya angka
+def NimValid(nim):
+    if len(nim) != 8:
+        return False
+
+    for karakter in nim:
+        if karakter < "0" or karakter > "9":
+            return False
+
+    return True
 
 def CariKelompok(daftar_kelompok, nomor):
     for kelompok in daftar_kelompok:
