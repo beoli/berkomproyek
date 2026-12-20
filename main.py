@@ -4,15 +4,16 @@ import pandas as pd
 import streamlit as st
 from streamlit_js_eval import streamlit_js_eval
 from functions import (CariUrutan, BuatKelompok, NomorSudahAda, CariKelompok, AmbilDaftarTemplate,
-                       AmbilTemplate, DurasiKeTeks, BuatBarisAnggota, BuatTabelPreview,
-                       BuatNamaLogbook, NamaFileRekap, BuatXlsx, BuatPdf, JudulKelompok,
-                       AmbilLogbookKelompok, BuatRekapPdf, AmbilDaftarMatkul, NimValid)
+                       AmbilTemplate, DurasiKeTeks, BuatSemuaBaris, BuatNamaLogbook, NamaFileRekap,
+                       BuatXlsx, BuatPdf, JudulKelompok, AmbilLogbookKelompok, AmbilRentangLogbook,
+                       BuatRekapPdf, AmbilDaftarMatkul, NimValid, PdfKeGambar, BacaGridXlsx)
 
 st.set_page_config(page_title="Sistem Logbook Kerja Kelompok", layout="wide")
 
 #semua data (kelompok, logbook, dosen) disimpan di localStorage browser masing-masing user
 NAMA_PENYIMPANAN = "logbook_data"
 JENIS_XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+DAFTAR_MENU = ["Input Kelompok Baru", "Buat Logbook", "Lihat Logbook", "Rekap Logbook"]
 
 
 # Penyimpanan di browser
@@ -56,29 +57,30 @@ def SimpanDataBrowser():
     streamlit_js_eval(js_expressions=perintah, want_output=False, key="simpan_data")
 
 
-#tampilkan list berisi dict sebagai tabel, kolom No jadi nomor barisnya
-def TampilkanTabel(isi_tabel):
-    tabel = pd.DataFrame(isi_tabel)
-    tabel = tabel.set_index("No")
-    st.table(tabel)
+# Bagian tampilan yang dipakai banyak menu
+#tampilkan pdf sebagai gambar per halaman (arahkan mouse ke gambar, klik ikon di pojok untuk memperbesar)
+#lebar = 0 artinya ikut lebar kolom
+def TampilkanPreviewPdf(isi_pdf, lebar):
+    for gambar in PdfKeGambar(isi_pdf):
+        with st.container(border=True):
+            if lebar == 0:
+                st.image(gambar)
+            else:
+                st.image(gambar, width=lebar)
+
+
+#tampilan seperti Excel: kolom diberi huruf A, B, C dan baris diberi nomor 1, 2, 3
+def TampilkanGridExcel(grid):
+    huruf = []
+    for i in range(len(grid[0])):
+        huruf.append(chr(65 + i))
+
+    tabel = pd.DataFrame(grid, columns=huruf, index=range(1, len(grid) + 1))
+    st.dataframe(tabel)
 
 
 def TombolDownload(isi_file, nama_file, jenis, kunci):
-    st.download_button("Download " + nama_file, isi_file, file_name=nama_file, mime=jenis, key=kunci)
-
-
-#tombol download logbook, file dibuat langsung dari data yang tersimpan
-def TombolLogbook(logbook, format_export, kunci):
-    kelompok = CariKelompok(st.session_state["kelompok"], logbook["nomor"])
-    template = AmbilTemplate(logbook["template"])
-
-    if format_export == "xlsx" or format_export == "both":
-        isi_xlsx = BuatXlsx(kelompok, logbook["tanggal"], template, logbook["baris"])
-        TombolDownload(isi_xlsx, logbook["nama_file"] + ".xlsx", JENIS_XLSX, kunci + "_xlsx")
-
-    if format_export == "pdf" or format_export == "both":
-        isi_pdf = BuatPdf(kelompok, logbook["tanggal"], template, logbook["baris"])
-        TombolDownload(isi_pdf, logbook["nama_file"] + ".pdf", "application/pdf", kunci + "_pdf")
+    st.download_button("Unduh " + nama_file, isi_file, file_name=nama_file, mime=jenis, key=kunci)
 
 
 #dropdown pilih kelompok, hasilnya dict kelompok (atau None kalau belum ada kelompok)
@@ -151,7 +153,7 @@ def MenuInputKelompok():
 
 
 # Menu 2: Buat Logbook
-#form isian untuk 1 anggota, hasilnya dict isi kolom yang diketik
+#isian untuk 1 anggota, hasilnya dict isi kolom yang diketik
 def FormAnggota(kelompok, template, i):
     anggota = kelompok["anggota"][i]
     st.write(str(i + 1) + ". " + anggota["nama"] + " (" + anggota["nim"] + ")")
@@ -169,12 +171,7 @@ def FormAnggota(kelompok, template, i):
     return isian
 
 
-def ProsesBuatLogbook(kelompok, tanggal, template, semua_isian, format_export):
-    baris_data = []
-    for i in range(len(kelompok["anggota"])):
-        baris = BuatBarisAnggota(kelompok["anggota"][i], template, semua_isian[i])
-        baris_data.append(baris)
-
+def ProsesBuatLogbook(kelompok, tanggal, template, baris_data, format_export):
     # data disimpan untuk keperluan rekap (menu Rekap Logbook)
     logbook_baru = {"nomor": kelompok["nomor"], "tanggal": tanggal, "template": template["nama"],
                     "baris": baris_data,
@@ -193,47 +190,58 @@ def TampilkanHasilLogbook():
     format_export = st.session_state["hasil_logbook"]["format"]
     kelompok = CariKelompok(st.session_state["kelompok"], logbook["nomor"])
     template = AmbilTemplate(logbook["template"])
+    kunci = "unduh_hasil_" + logbook["nama_file"]
 
     st.divider()
-    st.success("Logbook berhasil dibuat.")
-    st.write("Kelompok : " + kelompok["nama"])
-    st.write("Tanggal : " + logbook["tanggal"])
-    st.write("Template : " + template["nama"])
-    TampilkanTabel(BuatTabelPreview(template, logbook["baris"]))
-    TombolLogbook(logbook, format_export, "unduh_hasil_" + logbook["nama_file"])
+    st.success("Logbook tersimpan: " + logbook["nama_file"])
+
+    if format_export == "xlsx" or format_export == "both":
+        isi_xlsx = BuatXlsx(kelompok, logbook["tanggal"], template, logbook["baris"])
+        TombolDownload(isi_xlsx, logbook["nama_file"] + ".xlsx", JENIS_XLSX, kunci + "_xlsx")
+
+    if format_export == "pdf" or format_export == "both":
+        isi_pdf = BuatPdf(kelompok, logbook["tanggal"], template, logbook["baris"])
+        TombolDownload(isi_pdf, logbook["nama_file"] + ".pdf", "application/pdf", kunci + "_pdf")
 
 
-def MenuBuatLogbook():
-    st.header("Buat Logbook")
+#kolom_preview = kiri (preview pdf), kolom_input = tengah (isian)
+def MenuBuatLogbook(kolom_preview, kolom_input):
+    with kolom_input:
+        st.header("Buat Logbook")
+        kelompok = PilihKelompok("kelompok_logbook")
 
-    kelompok = PilihKelompok("kelompok_logbook")
     if kelompok == None:
+        with kolom_preview:
+            st.info("Preview PDF muncul di sini setelah ada kelompok.")
         return
 
-    tanggal = str(st.date_input("Tanggal", format="YYYY-MM-DD"))
+    with kolom_input:
+        tanggal = str(st.date_input("Tanggal", format="YYYY-MM-DD"))
 
-    daftar_template = AmbilDaftarTemplate()
-    nama_template = []
-    for template in daftar_template:
-        nama_template.append(template["nama"])
-    pilihan_template = st.selectbox("Template", nama_template)
-    template = daftar_template[CariUrutan(nama_template, pilihan_template)]
+        daftar_template = AmbilDaftarTemplate()
+        nama_template = []
+        for template in daftar_template:
+            nama_template.append(template["nama"])
+        pilihan_template = st.selectbox("Template", nama_template)
+        template = daftar_template[CariUrutan(nama_template, pilihan_template)]
 
-    format_export = st.radio("Format export", ["xlsx", "pdf", "both"], horizontal=True)
+        st.subheader("Kontribusi anggota")
+        st.caption('Ketik "-" di kolom Kontribusi kalau anggota tidak ada kontribusi, kolom lainnya otomatis diisi "-".')
 
-    st.subheader("Kontribusi anggota")
-    st.caption('Ketik "-" di kolom Kontribusi kalau anggota tidak ada kontribusi, kolom lainnya otomatis diisi "-".')
-
-    with st.form("form_logbook"):
         semua_isian = []
         for i in range(len(kelompok["anggota"])):
             semua_isian.append(FormAnggota(kelompok, template, i))
-        buat = st.form_submit_button("Buat Logbook")
+        baris_data = BuatSemuaBaris(kelompok, template, semua_isian)
 
-    if buat:
-        ProsesBuatLogbook(kelompok, tanggal, template, semua_isian, format_export)
+        format_export = st.radio("Format export", ["xlsx", "pdf", "both"], horizontal=True)
+        if st.button("Simpan Logbook"):
+            ProsesBuatLogbook(kelompok, tanggal, template, baris_data, format_export)
 
-    TampilkanHasilLogbook()
+        TampilkanHasilLogbook()
+
+    with kolom_preview:
+        st.subheader("Preview PDF")
+        TampilkanPreviewPdf(BuatPdf(kelompok, tanggal, template, baris_data), 0)
 
 
 # Menu 3: Lihat Logbook
@@ -253,11 +261,20 @@ def MenuLihatLogbook():
     logbook = daftar[CariUrutan(nama_logbook, pilihan)]
     kelompok = CariKelompok(st.session_state["kelompok"], logbook["nomor"])
     template = AmbilTemplate(logbook["template"])
+    st.caption(JudulKelompok(kelompok) + " | " + logbook["tanggal"] + " | " + template["nama"])
 
-    st.subheader(JudulKelompok(kelompok))
-    st.write("Tanggal: " + logbook["tanggal"])
-    TampilkanTabel(BuatTabelPreview(template, logbook["baris"]))
-    TombolLogbook(logbook, "both", "unduh_lihat_" + logbook["nama_file"])
+    isi_pdf = BuatPdf(kelompok, logbook["tanggal"], template, logbook["baris"])
+    isi_xlsx = BuatXlsx(kelompok, logbook["tanggal"], template, logbook["baris"])
+
+    tab_pdf, tab_excel = st.tabs(["Tampilan PDF", "Tampilan Excel"])
+
+    with tab_pdf:
+        TombolDownload(isi_pdf, logbook["nama_file"] + ".pdf", "application/pdf", "unduh_lihat_pdf")
+        TampilkanPreviewPdf(isi_pdf, 650)
+
+    with tab_excel:
+        TombolDownload(isi_xlsx, logbook["nama_file"] + ".xlsx", JENIS_XLSX, "unduh_lihat_xlsx")
+        TampilkanGridExcel(BacaGridXlsx(isi_xlsx))
 
 
 # Menu 4: Rekap Logbook
@@ -309,9 +326,7 @@ def ProsesBuatRekap(kelompok, daftar_logbook, urutan_dari, urutan_sampai, info):
         st.error("File logo_itb.png tidak ditemukan di folder program.")
         return
 
-    logbook_terpilih = []
-    for i in range(urutan_dari, urutan_sampai + 1):
-        logbook_terpilih.append(daftar_logbook[i])
+    logbook_terpilih = AmbilRentangLogbook(daftar_logbook, urutan_dari, urutan_sampai)
 
     #nama dosen baru otomatis disimpan untuk pilihan berikutnya
     if info["dosen"] not in st.session_state["dosen"]:
@@ -321,43 +336,73 @@ def ProsesBuatRekap(kelompok, daftar_logbook, urutan_dari, urutan_sampai, info):
     st.session_state["hasil_rekap"] = {"isi": isi_pdf, "nama": NamaFileRekap(kelompok, logbook_terpilih) + ".pdf"}
 
 
-def MenuRekap():
-    st.header("Rekap Logbook")
+def TampilkanHasilRekap():
+    if "hasil_rekap" not in st.session_state:
+        return
 
-    kelompok = PilihKelompok("kelompok_rekap")
+    hasil = st.session_state["hasil_rekap"]
+    st.divider()
+    st.success("Rekap berhasil dibuat.")
+    TombolDownload(hasil["isi"], hasil["nama"], "application/pdf", "unduh_rekap")
+
+
+#preview rekap, langsung berubah waktu pilihan atau isian diubah
+def TampilkanPreviewRekap(kelompok, daftar_logbook, urutan_dari, urutan_sampai, info):
+    if urutan_sampai < urutan_dari:
+        st.warning("Pilihan Sampai tidak boleh sebelum Dari.")
+        return
+
+    if not os.path.exists("logo_itb.png"):
+        st.error("File logo_itb.png tidak ditemukan di folder program.")
+        return
+
+    logbook_terpilih = AmbilRentangLogbook(daftar_logbook, urutan_dari, urutan_sampai)
+    TampilkanPreviewPdf(BuatRekapPdf(kelompok, logbook_terpilih, info), 0)
+
+
+def MenuRekap(kolom_preview, kolom_input):
+    with kolom_input:
+        st.header("Rekap Logbook")
+        kelompok = PilihKelompok("kelompok_rekap")
+
     if kelompok == None:
+        with kolom_preview:
+            st.info("Preview PDF muncul di sini setelah ada kelompok.")
         return
 
     daftar_logbook = AmbilLogbookKelompok(st.session_state["logbook"], kelompok)
     if len(daftar_logbook) == 0:
-        st.info("Belum ada logbook untuk kelompok ini. Buat logbook dulu.")
+        with kolom_input:
+            st.info("Belum ada logbook untuk kelompok ini. Buat logbook dulu.")
+        with kolom_preview:
+            st.info("Preview PDF muncul di sini setelah ada logbook.")
         return
 
     nama_logbook = []
     for i in range(len(daftar_logbook)):
         nama_logbook.append(str(i + 1) + ". " + daftar_logbook[i]["tanggal"] + " (" + daftar_logbook[i]["template"] + ")")
 
-    kotak_dari, kotak_sampai = st.columns(2)
-    dari = kotak_dari.selectbox("Dari", nama_logbook)
-    sampai = kotak_sampai.selectbox("Sampai", nama_logbook, index=len(nama_logbook) - 1)
-
-    st.subheader("Info mata kuliah")
-    info = {}
-    InputMatkul(info)
-    info["kode_kelas"] = st.text_input("Kode kelas").strip()
-    info["dosen"] = InputDosen()
-    info["tugas"] = st.text_input("Nama tugas").strip()
-
-    if st.button("Buat Rekap"):
+    with kolom_input:
+        kotak_dari, kotak_sampai = st.columns(2)
+        dari = kotak_dari.selectbox("Dari", nama_logbook)
+        sampai = kotak_sampai.selectbox("Sampai", nama_logbook, index=len(nama_logbook) - 1)
         urutan_dari = CariUrutan(nama_logbook, dari)
         urutan_sampai = CariUrutan(nama_logbook, sampai)
-        ProsesBuatRekap(kelompok, daftar_logbook, urutan_dari, urutan_sampai, info)
 
-    if "hasil_rekap" in st.session_state:
-        st.divider()
-        st.success("Rekap berhasil dibuat.")
-        hasil = st.session_state["hasil_rekap"]
-        TombolDownload(hasil["isi"], hasil["nama"], "application/pdf", "unduh_rekap")
+        st.subheader("Info mata kuliah")
+        info = {}
+        InputMatkul(info)
+        info["dosen"] = InputDosen()
+        info["tugas"] = st.text_input("Nama tugas").strip()
+
+        if st.button("Buat Rekap"):
+            ProsesBuatRekap(kelompok, daftar_logbook, urutan_dari, urutan_sampai, info)
+
+        TampilkanHasilRekap()
+
+    with kolom_preview:
+        st.subheader("Preview PDF")
+        TampilkanPreviewRekap(kelompok, daftar_logbook, urutan_dari, urutan_sampai, info)
 
 
 # Halaman utama
@@ -368,16 +413,33 @@ st.title("Sistem Logbook Otomatis untuk Kerja Kelompok")
 if st.session_state["penyimpanan_error"]:
     st.warning("Browser ini tidak mengizinkan penyimpanan data, jadi data hilang kalau halaman ditutup.")
 
-menu = st.sidebar.radio("Menu", ["Input Kelompok Baru", "Buat Logbook", "Lihat Logbook", "Rekap Logbook"])
-st.sidebar.caption("Data tersimpan di browser ini.")
+#menu yang dipilih dibaca dulu supaya susunan kolomnya bisa disesuaikan
+menu = DAFTAR_MENU[0]
+if "menu" in st.session_state:
+    menu = st.session_state["menu"]
+
+#menu selalu di kolom paling kanan
+#Buat Logbook dan Rekap Logbook punya kolom preview di kiri, menu lain cuma 1 kolom isi
+if menu == "Buat Logbook":
+    kolom_preview, kolom_input, kolom_menu = st.columns([8, 9, 3])
+elif menu == "Rekap Logbook":
+    kolom_preview, kolom_input, kolom_menu = st.columns([10, 7, 3])
+else:
+    kolom_utama, kolom_menu = st.columns([17, 3])
+
+with kolom_menu:
+    st.radio("Menu", DAFTAR_MENU, key="menu")
+    st.caption("Data tersimpan di browser ini.")
 
 if menu == "Input Kelompok Baru":
-    MenuInputKelompok()
+    with kolom_utama:
+        MenuInputKelompok()
 elif menu == "Buat Logbook":
-    MenuBuatLogbook()
+    MenuBuatLogbook(kolom_preview, kolom_input)
 elif menu == "Lihat Logbook":
-    MenuLihatLogbook()
+    with kolom_utama:
+        MenuLihatLogbook()
 else:
-    MenuRekap()
+    MenuRekap(kolom_preview, kolom_input)
 
 SimpanDataBrowser()

@@ -1,7 +1,8 @@
 #import part!!!
 from io import BytesIO
 from datetime import date
-from openpyxl import Workbook
+import pymupdf
+from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Font, PatternFill, Side, Alignment
 from openpyxl.styles import Border as BorderExcel
 
@@ -35,7 +36,8 @@ def NomorSudahAda(daftar_kelompok, nomor):
             return True
     return False
 
-#validasi NIM
+
+#NIM valid = tepat 8 karakter dan semuanya angka
 def NimValid(nim):
     if len(nim) != 8:
         return False
@@ -45,6 +47,7 @@ def NimValid(nim):
             return False
 
     return True
+
 
 def CariKelompok(daftar_kelompok, nomor):
     for kelompok in daftar_kelompok:
@@ -80,12 +83,14 @@ def AmbilDaftarMatkul():
         ["MA1101", "Matematika I"],
         ["FI1101", "Fisika Dasar I"],
         ["KI1101", "Kimia Dasar I"],
-        ["WI1101", "Pancasila"],
         ["WI1102", "Berpikir Komputasional"],
         ["WI1103", "Pengantar Prinsip Keberlanjutan"],
         ["WI1111", "Laboratorium Fisika Dasar"],
         ["WI1112", "Laboratorium Kimia Dasar"],
+        ["FI1201", "Fisika Dasar IIA"],
+        ["KI1201", "Kimia Dasar IIA"],
         ["WI2005", "Bahasa Indonesia"],
+    
     ]
 
 
@@ -111,20 +116,52 @@ def BuatBarisAnggota(anggota, template, isian):
     return baris
 
 
-#tabel untuk preview di halaman web
-def BuatTabelPreview(template, baris_data):
-    tabel = []
-    nomor = 1
-    for baris in baris_data:
-        satu_baris = {}
-        for kolom in template["kolom"]:
-            if kolom == "No":
-                satu_baris[kolom] = str(nomor)
-            else:
-                satu_baris[kolom] = baris[kolom]
-        tabel.append(satu_baris)
-        nomor = nomor + 1
-    return tabel
+#semua baris data logbook, 1 baris untuk 1 anggota
+def BuatSemuaBaris(kelompok, template, semua_isian):
+    baris_data = []
+    for i in range(len(kelompok["anggota"])):
+        baris = BuatBarisAnggota(kelompok["anggota"][i], template, semua_isian[i])
+        baris_data.append(baris)
+    return baris_data
+
+
+#ambil logbook dari urutan_dari sampai urutan_sampai (keduanya ikut)
+def AmbilRentangLogbook(daftar_logbook, urutan_dari, urutan_sampai):
+    terpilih = []
+    for i in range(urutan_dari, urutan_sampai + 1):
+        terpilih.append(daftar_logbook[i])
+    return terpilih
+
+
+#ubah isi pdf jadi list gambar png (1 gambar = 1 halaman) untuk preview
+def PdfKeGambar(isi_pdf):
+    dokumen = pymupdf.open(stream=isi_pdf, filetype="pdf")
+
+    daftar_gambar = []
+    for halaman in dokumen:
+        gambar = halaman.get_pixmap(matrix=pymupdf.Matrix(1.6, 1.6))
+        daftar_gambar.append(gambar.tobytes("png"))
+
+    dokumen.close()
+    return daftar_gambar
+
+
+#baca semua isi sel xlsx, hasilnya list baris (tiap baris = list teks) untuk tampilan Excel
+def BacaGridXlsx(isi_xlsx):
+    wb = load_workbook(BytesIO(isi_xlsx))
+    ws = wb.active
+
+    grid = []
+    for baris in range(1, ws.max_row + 1):
+        satu_baris = []
+        for kolom in range(1, ws.max_column + 1):
+            isi = ws.cell(row=baris, column=kolom).value
+            if isi == None:
+                isi = ""
+            satu_baris.append(str(isi))
+        grid.append(satu_baris)
+
+    return grid
 
 
 #nama file logbook, kalau kelompok dan tanggalnya sudah pernah dipakai ditambah (2), (3), dst
@@ -484,7 +521,7 @@ def BuatRekapPdf(kelompok, logbook_terpilih, info):
     teks_kop = [
         Paragraph("INSTITUT TEKNOLOGI BANDUNG", gaya_instansi),
         Spacer(1, 4),
-        Paragraph(info["matkul"] + " (" + info["kode_matkul"] + ") - Kelas " + info["kode_kelas"], gaya_matkul),
+        Paragraph(info["matkul"] + " (" + info["kode_matkul"] + ")", gaya_matkul),
         Spacer(1, 4),
         Paragraph("Dosen pengampu : " + info["dosen"], gaya_matkul),
     ]
