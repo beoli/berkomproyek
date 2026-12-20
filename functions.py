@@ -4,7 +4,7 @@ from datetime import date
 import pymupdf
 from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Font, PatternFill, Side, Alignment
-from openpyxl.styles import Border as BorderExcel
+from openpyxl.styles import Border
 
 from reportlab.lib.pagesizes import A4, landscape
 from reportlab.lib import colors
@@ -55,13 +55,6 @@ def CariKelompok(daftar_kelompok, nomor):
             return kelompok
     return None
 
-
-# Bentuk 1 template (dict):
-# {"nama": "Kontribusi Anggota",
-#  "kolom": ["No", "Nama", "NIM", "Kontribusi"],
-#  "kolom_diketik": ["Kontribusi"]}
-# Kolom Nama dan NIM diisi otomatis dari data kelompok,
-# kolom_diketik = kolom yang diketik user untuk tiap anggota.
 def AmbilDaftarTemplate():
     template1 = {"nama": "Kontribusi Anggota", "kolom": ["No", "Nama", "NIM", "Kontribusi"], "kolom_diketik": ["Kontribusi"]}
     template2 = {"nama": "Kontribusi dan Durasi", "kolom": ["No", "Nama", "NIM", "Kontribusi", "Durasi (jam)"], "kolom_diketik": ["Kontribusi", "Durasi (jam)"]}
@@ -76,28 +69,17 @@ def AmbilTemplate(nama):
     return None
 
 
-# Daftar mata kuliah TPB untuk dropdown, bentuk 1 matkul: ["kode", "nama"]
-# Sumber: halaman kurikulum 2024 ITB. Mau nambah matkul? tinggal tambah 1 baris di bawah.
+#daftar mata kuliah TPB untuk dropdown (bisa ditambah jg)
 def AmbilDaftarMatkul():
     return [
         ["MA1101", "Matematika I"],
         ["FI1101", "Fisika Dasar I"],
         ["KI1101", "Kimia Dasar I"],
-        ["WI1101", "Pancasila"],
         ["WI1102", "Berpikir Komputasional"],
         ["WI1103", "Pengantar Prinsip Keberlanjutan"],
         ["WI1111", "Laboratorium Fisika Dasar"],
         ["WI1112", "Laboratorium Kimia Dasar"],
-        ["MA1201", "Matematika IIA (Sains dan Rekayasa)"],
-        ["FI1201", "Fisika Dasar IIA"],
-        ["KI1201", "Kimia Dasar IIA"],
-        ["WI2001", "Pengenalan Rekayasa dan Desain"],
-        ["WI2002", "Literasi Data dan Inteligensi Artifisial"],
-        ["WI2003", "Olah Raga"],
-        ["WI2004", "Bahasa Inggris"],
         ["WI2005", "Bahasa Indonesia"],
-        ["WI2006", "Kewarganegaraan"],
-        ["BI1202", "Konsep Biologi B"],
     ]
 
 
@@ -276,7 +258,7 @@ def BuatXlsx(kelompok, tanggal, template, baris_data):
                 atas = tebal
             if baris_ke == baris_terakhir:
                 bawah = tebal
-            ws.cell(row=baris_ke, column=kolom_ke).border = BorderExcel(left=kiri, right=kanan, top=atas, bottom=bawah)
+            ws.cell(row=baris_ke, column=kolom_ke).border = Border(left=kiri, right=kanan, top=atas, bottom=bawah)
 
     hasil = BytesIO()
     wb.save(hasil)
@@ -378,18 +360,18 @@ def BuatPerintahGabung(isi_minggu, baris_awal):
     perintah = []
 
     awal_grup = 0
-    for i in range(1, len(isi_minggu) + 1):
-        grup_selesai = False
-        if i == len(isi_minggu):
-            grup_selesai = True
-        elif isi_minggu[i][2] != isi_minggu[awal_grup][2]:
-            grup_selesai = True
-
-        if grup_selesai:
+    for i in range(1, len(isi_minggu)):
+        # kontribusinya beda dari anggota di awal grup, berarti grup sebelumnya selesai
+        if isi_minggu[i][2] != isi_minggu[awal_grup][2]:
             # grup yang anggotanya cuma 1 tidak perlu digabung
             if i - 1 > awal_grup:
                 perintah = perintah + BuatGabungGrup(isi_minggu, baris_awal, awal_grup, i - 1)
             awal_grup = i
+
+    # grup terakhir belum ketutup di dalam loop, jadi diproses di sini
+    akhir_grup = len(isi_minggu) - 1
+    if akhir_grup > awal_grup:
+        perintah = perintah + BuatGabungGrup(isi_minggu, baris_awal, awal_grup, akhir_grup)
 
     return perintah
 
@@ -502,7 +484,9 @@ def BuatRekapPdf(kelompok, logbook_terpilih, info):
     # sel yang ikut tergabung (selain sel paling atas) dikosongkan
     for perintah in perintah_gabung:
         kolom = perintah[1][0]
-        for nomor_baris in range(perintah[1][1] + 1, perintah[2][1] + 1):
+        baris_atas = perintah[1][1]
+        baris_bawah = perintah[2][1]
+        for nomor_baris in range(baris_atas + 1, baris_bawah + 1):
             data[nomor_baris][kolom] = ""
 
     # lebar kolom tabel 1 (total 760 poin untuk A4 horizontal)
