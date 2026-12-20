@@ -69,6 +69,25 @@ def TampilkanPreviewPdf(isi_pdf, lebar):
                 st.image(gambar, width=lebar)
 
 
+#warnai kolom NIM yang salah: merah tua = NIM dobel, merah muda = NIM bukan 8 angka
+#isi kedua list = urutan anggota (mulai dari 0)
+def WarnaiKolomNim(nim_merah_tua, nim_merah_muda):
+    css = ""
+
+    for i in nim_merah_muda:
+        css = css + ".st-key-nim_anggota_" + str(i) + " [data-testid='stTextInputRootElement'], "
+        css = css + ".st-key-nim_anggota_" + str(i) + " input "
+        css = css + "{ background-color: #FFCDD2 !important; color: #000000 !important; } "
+
+    #merah tua ditulis setelah merah muda supaya menang kalau NIM-nya dobel dan juga tidak valid
+    for i in nim_merah_tua:
+        css = css + ".st-key-nim_anggota_" + str(i) + " [data-testid='stTextInputRootElement'], "
+        css = css + ".st-key-nim_anggota_" + str(i) + " input "
+        css = css + "{ background-color: #8B0000 !important; color: #FFFFFF !important; } "
+
+    if css != "":
+        st.markdown("<style>" + css + "</style>", unsafe_allow_html=True)
+
 #tampilan seperti Excel: kolom diberi huruf A, B, C dan baris diberi nomor 1, 2, 3
 def TampilkanGridExcel(grid):
     huruf = []
@@ -100,29 +119,39 @@ def PilihKelompok(kunci):
 
 # Menu 1: Input Kelompok Baru
 def ProsesSimpanKelompok(nomor, nama, anggota):
+    daftar_error = []
+    nim_merah_tua = []
+    nim_merah_muda = []
+
     if nomor == "":
-        st.error("Nomor kelompok harus diisi.")
+        daftar_error.append("Nomor kelompok harus diisi.")
+    elif NomorSudahAda(st.session_state["kelompok"], nomor):
+        daftar_error.append("Nomor kelompok " + nomor + " sudah dipakai.")
+
+    for i in range(len(anggota)):
+        if anggota[i]["nama"] == "":
+            daftar_error.append("Anggota ke-" + str(i + 1) + ": nama harus diisi.")
+
+        if not NimValid(anggota[i]["nim"]):
+            nim_merah_muda.append(i)
+            daftar_error.append("Anggota ke-" + str(i + 1) + ": NIM harus 8 angka.")
+
+    # cek NIM dobel, tiap pasangan anggota dicek satu kali
+    for i in range(len(anggota)):
+        for j in range(i + 1, len(anggota)):
+            if anggota[i]["nim"] != "" and anggota[i]["nim"] == anggota[j]["nim"]:
+                daftar_error.append("Anggota ke-" + str(i + 1) + " dan ke-" + str(j + 1) + ": NIM " + anggota[i]["nim"] + " dobel.")
+                if i not in nim_merah_tua:
+                    nim_merah_tua.append(i)
+                if j not in nim_merah_tua:
+                    nim_merah_tua.append(j)
+
+    # ada error: tampilkan semuanya (1 kotak per error) dan warnai kolom NIM yang salah
+    if len(daftar_error) > 0:
+        for pesan in daftar_error:
+            st.error(pesan)
+        WarnaiKolomNim(nim_merah_tua, nim_merah_muda)
         return
-
-    if NomorSudahAda(st.session_state["kelompok"], nomor):
-        st.error("Nomor kelompok " + nomor + " sudah dipakai.")
-        return
-
-    daftar_nim = []
-    for orang in anggota:
-        if orang["nama"] == "" or orang["nim"] == "":
-            st.error("Nama dan NIM semua anggota harus diisi.")
-            return
-
-        if not NimValid(orang["nim"]):
-            st.error("NIM " + orang["nim"] + " tidak valid, NIM harus 8 angka.")
-            return
-
-        if orang["nim"] in daftar_nim:
-            st.error("NIM " + orang["nim"] + " dobel, tiap anggota harus punya NIM berbeda.")
-            return
-
-        daftar_nim.append(orang["nim"])
 
     st.session_state["kelompok"].append(BuatKelompok(nomor, nama, anggota))
     st.success("Data kelompok tersimpan.")

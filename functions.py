@@ -83,14 +83,21 @@ def AmbilDaftarMatkul():
         ["MA1101", "Matematika I"],
         ["FI1101", "Fisika Dasar I"],
         ["KI1101", "Kimia Dasar I"],
+        ["WI1101", "Pancasila"],
         ["WI1102", "Berpikir Komputasional"],
         ["WI1103", "Pengantar Prinsip Keberlanjutan"],
         ["WI1111", "Laboratorium Fisika Dasar"],
         ["WI1112", "Laboratorium Kimia Dasar"],
+        ["MA1201", "Matematika IIA (Sains dan Rekayasa)"],
         ["FI1201", "Fisika Dasar IIA"],
         ["KI1201", "Kimia Dasar IIA"],
+        ["WI2001", "Pengenalan Rekayasa dan Desain"],
+        ["WI2002", "Literasi Data dan Inteligensi Artifisial"],
+        ["WI2003", "Olah Raga"],
+        ["WI2004", "Bahasa Inggris"],
         ["WI2005", "Bahasa Indonesia"],
-    
+        ["WI2006", "Kewarganegaraan"],
+        ["BI1202", "Konsep Biologi B"],
     ]
 
 
@@ -364,6 +371,51 @@ def AmbilLogbookKelompok(semua_logbook, kelompok):
     return milik_kelompok
 
 
+#cari anggota berurutan yang kontribusinya sama, lalu buat perintah SPAN (gabung sel) untuk tiap grup
+#isi_minggu: [nama, nim, kontribusi, durasi, status, catatan] tiap anggota
+#baris_awal: nomor baris pertama minggu ini di dalam tabel
+def BuatPerintahGabung(isi_minggu, baris_awal):
+    perintah = []
+
+    awal_grup = 0
+    for i in range(1, len(isi_minggu) + 1):
+        grup_selesai = False
+        if i == len(isi_minggu):
+            grup_selesai = True
+        elif isi_minggu[i][2] != isi_minggu[awal_grup][2]:
+            grup_selesai = True
+
+        if grup_selesai:
+            # grup yang anggotanya cuma 1 tidak perlu digabung
+            if i - 1 > awal_grup:
+                perintah = perintah + BuatGabungGrup(isi_minggu, baris_awal, awal_grup, i - 1)
+            awal_grup = i
+
+    return perintah
+
+
+#gabung 1 grup: kontribusi selalu digabung
+#durasi, status, dan catatan ikut digabung kalau isinya sama semua di grup itu
+def BuatGabungGrup(isi_minggu, baris_awal, awal_grup, akhir_grup):
+    perintah = []
+    baris_atas = baris_awal + awal_grup
+    baris_bawah = baris_awal + akhir_grup
+
+    # kolom tabel 4 = Kontribusi
+    perintah.append(("SPAN", (4, baris_atas), (4, baris_bawah)))
+
+    # kolom tabel 5, 6, 7 = Durasi, Status, Catatan (posisinya di isi_minggu = 3, 4, 5)
+    for k in range(3):
+        sama = True
+        for i in range(awal_grup, akhir_grup + 1):
+            if isi_minggu[i][3 + k] != isi_minggu[awal_grup][3 + k]:
+                sama = False
+        if sama:
+            perintah.append(("SPAN", (5 + k, baris_atas), (5 + k, baris_bawah)))
+
+    return perintah
+
+
 def BuatRekapPdf(kelompok, logbook_terpilih, info):
     tanggal_awal = logbook_terpilih[0]["tanggal"]
     tanggal_akhir = logbook_terpilih[len(logbook_terpilih) - 1]["tanggal"]
@@ -388,12 +440,14 @@ def BuatRekapPdf(kelompok, logbook_terpilih, info):
 
     #TABEL 1: rekap kontribusi per minggu
     data = [["Minggu", "Tanggal", "Nama", "NIM", "Kontribusi", "Durasi (jam)", "Status", "Catatan"]]
+    perintah_gabung = []
 
     for logbook in logbook_terpilih:
         selisih_hari = (date.fromisoformat(logbook["tanggal"]) - awal).days
         minggu = selisih_hari // 7 + 1
 
-        urutan = 0
+        # kumpulkan isi semua anggota minggu ini: [nama, nim, kontribusi, durasi, status, catatan]
+        isi_minggu = []
         for baris in logbook["baris"]:
             # ambil data, kalau tidak ada atau kosong diganti "-"
             kontribusi = baris["Kontribusi"]
@@ -418,30 +472,38 @@ def BuatRekapPdf(kelompok, logbook_terpilih, info):
             if catatan == "":
                 catatan = "-"
 
-            satu_baris = []
-
-            # minggu dan tanggal hanya ditulis di baris anggota pertama tiap logbook
-            if urutan == 0:
-                satu_baris.append(str(minggu))
-                satu_baris.append(logbook["tanggal"])
-            else:
-                satu_baris.append("")
-                satu_baris.append("")
-
-            satu_baris.append(baris["Nama"])
-            satu_baris.append(baris["NIM"])
-            satu_baris.append(Paragraph(kontribusi, gaya_isi))
-            satu_baris.append(durasi)
-            satu_baris.append(Paragraph(status, gaya_isi))
-            satu_baris.append(Paragraph(catatan, gaya_isi))
+            isi_minggu.append([baris["Nama"], baris["NIM"], kontribusi, durasi, status, catatan])
 
             if len(baris["Nama"]) > terpanjang_nama:
                 terpanjang_nama = len(baris["Nama"])
             if len(baris["NIM"]) > terpanjang_nim:
                 terpanjang_nim = len(baris["NIM"])
 
+        # nomor baris pertama dan terakhir minggu ini di dalam tabel
+        baris_awal = len(data)
+
+        for isi in isi_minggu:
+            satu_baris = ["", "", isi[0], isi[1], Paragraph(isi[2], gaya_isi), isi[3],
+                          Paragraph(isi[4], gaya_isi), Paragraph(isi[5], gaya_isi)]
             data.append(satu_baris)
-            urutan = urutan + 1
+
+        baris_akhir = len(data) - 1
+
+        # minggu dan tanggal ditulis di baris pertama, lalu digabung ke semua baris minggu ini
+        data[baris_awal][0] = str(minggu)
+        data[baris_awal][1] = logbook["tanggal"]
+        if baris_akhir > baris_awal:
+            perintah_gabung.append(("SPAN", (0, baris_awal), (0, baris_akhir)))
+            perintah_gabung.append(("SPAN", (1, baris_awal), (1, baris_akhir)))
+
+        # anggota berurutan yang kontribusinya sama digabung juga
+        perintah_gabung = perintah_gabung + BuatPerintahGabung(isi_minggu, baris_awal)
+
+    # sel yang ikut tergabung (selain sel paling atas) dikosongkan
+    for perintah in perintah_gabung:
+        kolom = perintah[1][0]
+        for nomor_baris in range(perintah[1][1] + 1, perintah[2][1] + 1):
+            data[nomor_baris][kolom] = ""
 
     # lebar kolom tabel 1 (total 760 poin untuk A4 horizontal)
     lebar_nama = terpanjang_nama * 6 + 20
@@ -449,8 +511,7 @@ def BuatRekapPdf(kelompok, logbook_terpilih, info):
     lebar_kontribusi = 760 - 50 - 75 - lebar_nama - lebar_nim - 70 - 80 - 120
     lebar = [50, 75, lebar_nama, lebar_nim, lebar_kontribusi, 70, 80, 120]
 
-    tabel = Table(data, colWidths=lebar, repeatRows=1)
-    tabel.setStyle(TableStyle([
+    gaya_tabel = [
         ("FONTNAME", (0, 0), (-1, -1), "Times-Roman"),
         ("FONTNAME", (0, 0), (-1, 0), "Times-Bold"),
         ("FONTSIZE", (0, 0), (-1, -1), 11),
@@ -459,10 +520,13 @@ def BuatRekapPdf(kelompok, logbook_terpilih, info):
         ("ALIGN", (0, 0), (1, -1), "CENTER"),
         ("ALIGN", (3, 0), (3, -1), "CENTER"),
         ("ALIGN", (5, 0), (5, -1), "CENTER"),
-        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
         ("GRID", (0, 0), (-1, -1), 0.5, colors.black),
         ("BOX", (0, 0), (-1, -1), 1.5, colors.black),
-    ]))
+    ]
+
+    tabel = Table(data, colWidths=lebar, repeatRows=1)
+    tabel.setStyle(TableStyle(gaya_tabel + perintah_gabung))
 
     #TABEL 2: ringkasan kontribusi anggota
     data2 = [["No", "Nama", "NIM", "Minggu aktif", "Total durasi (jam)"]]
