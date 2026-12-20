@@ -63,6 +63,31 @@ def AmbilTemplate(nama):
     return None
 
 
+# Daftar mata kuliah TPB untuk dropdown, bentuk 1 matkul: ["kode", "nama"]
+# Sumber: halaman kurikulum 2024 ITB. Mau nambah matkul? tinggal tambah 1 baris di bawah.
+def AmbilDaftarMatkul():
+    return [
+        ["MA1101", "Matematika I"],
+        ["FI1101", "Fisika Dasar I"],
+        ["KI1101", "Kimia Dasar I"],
+        ["WI1101", "Pancasila"],
+        ["WI1102", "Berpikir Komputasional"],
+        ["WI1103", "Pengantar Prinsip Keberlanjutan"],
+        ["WI1111", "Laboratorium Fisika Dasar"],
+        ["WI1112", "Laboratorium Kimia Dasar"],
+        ["MA1201", "Matematika IIA (Sains dan Rekayasa)"],
+        ["FI1201", "Fisika Dasar IIA"],
+        ["KI1201", "Kimia Dasar IIA"],
+        ["WI2001", "Pengenalan Rekayasa dan Desain"],
+        ["WI2002", "Literasi Data dan Inteligensi Artifisial"],
+        ["WI2003", "Olah Raga"],
+        ["WI2004", "Bahasa Inggris"],
+        ["WI2005", "Bahasa Indonesia"],
+        ["WI2006", "Kewarganegaraan"],
+        ["BI1202", "Konsep Biologi B"],
+    ]
+
+
 #durasi 2.0 ditulis "2", durasi 1.5 ditulis "1.5"
 def DurasiKeTeks(jam):
     if jam == int(jam):
@@ -476,11 +501,11 @@ def BuatRekapPdf(kelompok, logbook_terpilih, info):
     isi_halaman.append(Paragraph("Kelompok : " + kelompok["nama"], gaya_kiri))
     isi_halaman.append(Paragraph("Periode : " + tanggal_awal + " - " + tanggal_akhir, gaya_kiri))
     isi_halaman.append(Spacer(1, 12))
-    isi_halaman.append(Paragraph("Rekap kontribusi per minggu", gaya_kiri))
+    isi_halaman.append(Paragraph("Tabel 1. Rekap kontribusi per minggu", gaya_kiri))
     isi_halaman.append(Spacer(1, 6))
     isi_halaman.append(tabel)
     isi_halaman.append(Spacer(1, 20))
-    isi_halaman.append(Paragraph("Ringkasan kontribusi anggota", gaya_kiri))
+    isi_halaman.append(Paragraph("Tabel 2. Ringkasan kontribusi anggota", gaya_kiri))
     isi_halaman.append(Spacer(1, 6))
     isi_halaman.append(tabel2)
 

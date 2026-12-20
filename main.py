@@ -6,7 +6,7 @@ from streamlit_js_eval import streamlit_js_eval
 from functions import (CariUrutan, BuatKelompok, NomorSudahAda, CariKelompok, AmbilDaftarTemplate,
                        AmbilTemplate, DurasiKeTeks, BuatBarisAnggota, BuatTabelPreview,
                        BuatNamaLogbook, NamaFileRekap, BuatXlsx, BuatPdf, JudulKelompok,
-                       AmbilLogbookKelompok, BuatRekapPdf)
+                       AmbilLogbookKelompok, BuatRekapPdf, AmbilDaftarMatkul)
 
 st.set_page_config(page_title="Sistem Logbook Kerja Kelompok", layout="wide")
 
@@ -250,6 +250,27 @@ def MenuLihatLogbook():
 
 
 # Menu 4: Rekap Logbook
+#dropdown mata kuliah TPB, atau pilih "Lainnya" untuk ketik nama dan kode sendiri
+#hasilnya diisi ke info["matkul"] dan info["kode_matkul"]
+def InputMatkul(info):
+    daftar = AmbilDaftarMatkul()
+
+    label = []
+    for matkul in daftar:
+        label.append(matkul[0] + " - " + matkul[1])
+    label.append("Lainnya (ketik sendiri)")
+
+    pilihan = st.selectbox("Mata kuliah", label)
+
+    if pilihan == "Lainnya (ketik sendiri)":
+        info["matkul"] = st.text_input("Nama mata kuliah").strip()
+        info["kode_matkul"] = st.text_input("Kode mata kuliah").strip()
+    else:
+        matkul = daftar[CariUrutan(label, pilihan)]
+        info["matkul"] = matkul[1]
+        info["kode_matkul"] = matkul[0]
+
+
 #dropdown dosen: pilih dari yang tersimpan, atau input nama baru
 #kalau belum ada dosen tersimpan, langsung muncul input nama baru
 def InputDosen():
@@ -311,8 +332,7 @@ def MenuRekap():
 
     st.subheader("Info mata kuliah")
     info = {}
-    info["matkul"] = st.text_input("Nama mata kuliah").strip()
-    info["kode_matkul"] = st.text_input("Kode mata kuliah").strip()
+    InputMatkul(info)
     info["kode_kelas"] = st.text_input("Kode kelas").strip()
     info["dosen"] = InputDosen()
     info["tugas"] = st.text_input("Nama tugas").strip()
